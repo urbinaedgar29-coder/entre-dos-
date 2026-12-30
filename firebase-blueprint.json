@@ -1,0 +1,384 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account document linking an authenticated user to their couple space.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the user."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "First name or preferred display name."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160,
+          "description": "Private email address visible only to the owner."
+        },
+        "coupleId": {
+          "type": "string",
+          "maxLength": 40,
+          "pattern": "^$|^[A-Z0-9\\-]{8,32}$",
+          "description": "Current active couple invite/document ID, or empty string."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of profile creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last profile update."
+        }
+      },
+      "required": ["ownerId", "displayName", "email", "coupleId", "createdAt", "updatedAt"]
+    },
+    "CoupleSpace": {
+      "title": "CoupleSpace",
+      "description": "Shared space for exactly two partners using an unguessable invite code as document ID.",
+      "type": "object",
+      "properties": {
+        "inviteCode": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9\\-]{8,32}$",
+          "description": "Secret invite code matching the document ID."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Shared space title (e.g. Nuestro Espacio)."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the partner who created the space."
+        },
+        "member1Id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of partner 1 (creator)."
+        },
+        "member1Name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Preferred name of partner 1."
+        },
+        "member2Id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^$|^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of partner 2, empty until joined."
+        },
+        "member2Name": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Preferred name of partner 2, empty until joined."
+        },
+        "memberIds": {
+          "type": "array",
+          "description": "Bounded array of 1 to 2 partner UIDs for query security."
+        },
+        "anniversaryDate": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^$|^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Optional YYYY-MM-DD anniversary date."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "inviteCode",
+        "name",
+        "ownerId",
+        "member1Id",
+        "member1Name",
+        "member2Id",
+        "member2Name",
+        "memberIds",
+        "anniversaryDate",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "JournalEntry": {
+      "title": "JournalEntry",
+      "description": "Daily emotional check-in written by one partner inside the shared journal.",
+      "type": "object",
+      "properties": {
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "dateKey": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "mood": {
+          "type": "string",
+          "enum": ["tranquilo", "feliz", "cansado", "estresado", "sensible", "molesto"]
+        },
+        "energy": {
+          "type": "integer"
+        },
+        "patienceLevel": {
+          "type": "integer"
+        },
+        "needToday": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1500
+        },
+        "gratitude": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "partnerAck": {
+          "type": "string",
+          "enum": ["", "abrazos", "te_escucho", "gracias", "aqui_estoy"]
+        },
+        "partnerAckBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "authorId",
+        "authorName",
+        "dateKey",
+        "mood",
+        "energy",
+        "patienceLevel",
+        "needToday",
+        "note",
+        "gratitude",
+        "partnerAck",
+        "partnerAckBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CalmNote": {
+      "title": "CalmNote",
+      "description": "Gentle reminder message of patience, empathy, gratitude, or apology sent between partners.",
+      "type": "object",
+      "properties": {
+        "senderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "category": {
+          "type": "string",
+          "enum": ["paciencia", "calma", "gratitud", "disculpa", "carino"]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "isRead": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "senderId",
+        "senderName",
+        "category",
+        "message",
+        "isRead",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PauseSession": {
+      "title": "PauseSession",
+      "description": "Healthy cooling-off time-out requested during tense moments.",
+      "type": "object",
+      "properties": {
+        "requestedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "requestedByName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "durationMinutes": {
+          "type": "integer"
+        },
+        "endsAtMs": {
+          "type": "integer"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["activa", "resuelta", "cancelada"]
+        },
+        "resolutionNote": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "requestedBy",
+        "requestedByName",
+        "reason",
+        "durationMinutes",
+        "endsAtMs",
+        "status",
+        "resolutionNote",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PeaceAgreement": {
+      "title": "PeaceAgreement",
+      "description": "Shared commitment or boundary agreed by both partners to prevent recurring fights.",
+      "type": "object",
+      "properties": {
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "detail": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "category": {
+          "type": "string",
+          "enum": ["discusion", "comunicacion", "tiempos", "cuidado"]
+        },
+        "acceptedByIds": {
+          "type": "array",
+          "description": "Bounded array of 1 to 2 partner UIDs who accepted the agreement."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "createdBy",
+        "title",
+        "detail",
+        "category",
+        "acceptedByIds",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles storing owner email and active coupleId."
+    },
+    "/couples/{coupleId}": {
+      "schema": { "$ref": "#/entities/CoupleSpace" },
+      "description": "Shared couples workspace keyed by secret invite code."
+    },
+    "/couples/{coupleId}/journalEntries/{entryId}": {
+      "schema": { "$ref": "#/entities/JournalEntry" },
+      "description": "Daily emotional check-in notes shared inside a couple space."
+    },
+    "/couples/{coupleId}/loveNotes/{noteId}": {
+      "schema": { "$ref": "#/entities/CalmNote" },
+      "description": "Gentle patience and affection reminder messages between partners."
+    },
+    "/couples/{coupleId}/pauses/{pauseId}": {
+      "schema": { "$ref": "#/entities/PauseSession" },
+      "description": "Shared cooling-off pause sessions to de-escalate arguments."
+    },
+    "/couples/{coupleId}/agreements/{agreementId}": {
+      "schema": { "$ref": "#/entities/PeaceAgreement" },
+      "description": "Mutual peace agreements and communication boundaries."
+    }
+  }
+}

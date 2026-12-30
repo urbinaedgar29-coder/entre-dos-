@@ -1,0 +1,6 @@
+{
+  "name": "Entre Dos",
+  "description": "Diario compartido para parejas con recordatorios de calma, pausas para enfriar discusiones, traductor de frases y acuerdos de paz.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

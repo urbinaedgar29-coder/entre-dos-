@@ -1,0 +1,344 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Global Primitives ----------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidCoupleId(id) {
+      return id is string && id.size() >= 8 && id.size() <= 32 && id.matches('^[A-Z0-9\\-]+$');
+    }
+
+    function isValidDateKey(val) {
+      return val is string && val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidOptionalDateKey(val) {
+      return val is string && (val == '' || (val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$')));
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isCoupleMember(coupleId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/couples/$(coupleId)) &&
+        request.auth.uid in get(/databases/$(database)/documents/couples/$(coupleId)).data.memberIds;
+    }
+
+    // ---------- Validation Blueprints ----------
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['ownerId', 'displayName', 'email', 'coupleId', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'displayName', 'email', 'coupleId', 'createdAt', 'updatedAt']) &&
+        data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.coupleId is string && (data.coupleId == '' || isValidCoupleId(data.coupleId)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCoupleSpace(data, coupleId) {
+      return data.keys().hasAll([
+          'inviteCode', 'name', 'ownerId', 'member1Id', 'member1Name',
+          'member2Id', 'member2Name', 'memberIds', 'anniversaryDate', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'inviteCode', 'name', 'ownerId', 'member1Id', 'member1Name',
+          'member2Id', 'member2Name', 'memberIds', 'anniversaryDate', 'createdAt', 'updatedAt'
+        ]) &&
+        data.inviteCode is string && data.inviteCode == coupleId && isValidCoupleId(data.inviteCode) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+        data.ownerId is string && isValidId(data.ownerId) &&
+        data.member1Id is string && data.member1Id == data.ownerId &&
+        data.member1Name is string && data.member1Name.size() >= 1 && data.member1Name.size() <= 60 &&
+        data.member2Id is string && (data.member2Id == '' || isValidId(data.member2Id)) &&
+        data.member2Name is string && data.member2Name.size() <= 60 &&
+        data.memberIds is list && data.memberIds.size() >= 1 && data.memberIds.size() <= 2 &&
+        data.memberIds[0] is string && data.memberIds[0] == data.member1Id &&
+        (
+          (data.memberIds.size() == 1 && data.member2Id == '') ||
+          (data.memberIds.size() == 2 && data.member2Id != '' && data.memberIds[1] is string && data.memberIds[1] == data.member2Id && data.member2Id != data.member1Id)
+        ) &&
+        isValidOptionalDateKey(data.anniversaryDate) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidJournalEntry(data) {
+      return data.keys().hasAll([
+          'authorId', 'authorName', 'dateKey', 'mood', 'energy', 'patienceLevel',
+          'needToday', 'note', 'gratitude', 'partnerAck', 'partnerAckBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'authorId', 'authorName', 'dateKey', 'mood', 'energy', 'patienceLevel',
+          'needToday', 'note', 'gratitude', 'partnerAck', 'partnerAckBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.authorId is string && isValidId(data.authorId) &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+        isValidDateKey(data.dateKey) &&
+        data.mood is string && data.mood in ['tranquilo', 'feliz', 'cansado', 'estresado', 'sensible', 'molesto'] &&
+        data.energy is int && data.energy >= 1 && data.energy <= 5 &&
+        data.patienceLevel is int && data.patienceLevel >= 1 && data.patienceLevel <= 5 &&
+        data.needToday is string && data.needToday.size() <= 200 &&
+        data.note is string && data.note.size() >= 1 && data.note.size() <= 1500 &&
+        data.gratitude is string && data.gratitude.size() <= 400 &&
+        data.partnerAck is string && data.partnerAck in ['', 'abrazos', 'te_escucho', 'gracias', 'aqui_estoy'] &&
+        data.partnerAckBy is string && (data.partnerAckBy == '' || isValidId(data.partnerAckBy)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCalmNote(data) {
+      return data.keys().hasAll(['senderId', 'senderName', 'category', 'message', 'isRead', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['senderId', 'senderName', 'category', 'message', 'isRead', 'createdAt', 'updatedAt']) &&
+        data.senderId is string && isValidId(data.senderId) &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 60 &&
+        data.category is string && data.category in ['paciencia', 'calma', 'gratitud', 'disculpa', 'carino'] &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 500 &&
+        data.isRead is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPauseSession(data) {
+      return data.keys().hasAll([
+          'requestedBy', 'requestedByName', 'reason', 'durationMinutes',
+          'endsAtMs', 'status', 'resolutionNote', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'requestedBy', 'requestedByName', 'reason', 'durationMinutes',
+          'endsAtMs', 'status', 'resolutionNote', 'createdAt', 'updatedAt'
+        ]) &&
+        data.requestedBy is string && isValidId(data.requestedBy) &&
+        data.requestedByName is string && data.requestedByName.size() >= 1 && data.requestedByName.size() <= 60 &&
+        data.reason is string && data.reason.size() <= 300 &&
+        data.durationMinutes is int && data.durationMinutes >= 5 && data.durationMinutes <= 60 &&
+        data.endsAtMs is int && data.endsAtMs > 0 &&
+        data.status is string && data.status in ['activa', 'resuelta', 'cancelada'] &&
+        data.resolutionNote is string && data.resolutionNote.size() <= 400 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPeaceAgreement(data) {
+      return data.keys().hasAll(['createdBy', 'title', 'detail', 'category', 'acceptedByIds', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['createdBy', 'title', 'detail', 'category', 'acceptedByIds', 'createdAt', 'updatedAt']) &&
+        data.createdBy is string && isValidId(data.createdBy) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.detail is string && data.detail.size() <= 500 &&
+        data.category is string && data.category in ['discusion', 'comunicacion', 'tiempos', 'cuidado'] &&
+        data.acceptedByIds is list && data.acceptedByIds.size() >= 1 && data.acceptedByIds.size() <= 2 &&
+        data.acceptedByIds[0] is string && isValidId(data.acceptedByIds[0]) &&
+        (data.acceptedByIds.size() == 1 || (data.acceptedByIds[1] is string && isValidId(data.acceptedByIds[1]) && data.acceptedByIds[1] != data.acceptedByIds[0])) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // ---------- /users/{userId} (PII Isolated) ----------
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+      allow create: if isVerified() && isValidId(userId) && request.auth.uid == userId &&
+        isValidUserProfile(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(userId) && request.auth.uid == userId &&
+        isValidUserProfile(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'coupleId', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // ---------- /couples/{coupleId} ----------
+    match /couples/{coupleId} {
+      allow get: if isSignedIn() && isValidCoupleId(coupleId) &&
+        (request.auth.uid in existing().memberIds || existing().member2Id == '');
+      allow list: if isSignedIn() && request.auth.uid in existing().memberIds;
+      allow create: if isVerified() && isValidCoupleId(coupleId) &&
+        isValidCoupleSpace(incoming(), coupleId) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().member2Id == '' &&
+        incoming().member2Name == '' &&
+        incoming().memberIds.size() == 1 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidCoupleId(coupleId) &&
+        isValidCoupleSpace(incoming(), coupleId) &&
+        incoming().inviteCode == existing().inviteCode &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().member1Id == existing().member1Id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          // Action: Partner 2 joins open couple space exactly once
+          (
+            existing().member2Id == '' &&
+            request.auth.uid != existing().member1Id &&
+            incoming().member2Id == request.auth.uid &&
+            incoming().memberIds.size() == 2 &&
+            incoming().memberIds[0] == existing().member1Id &&
+            incoming().memberIds[1] == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['member2Id', 'member2Name', 'memberIds', 'updatedAt'])
+          ) ||
+          // Action: Existing member updates space metadata
+          (
+            request.auth.uid in existing().memberIds &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'anniversaryDate', 'member1Name', 'member2Name', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+
+      // ---------- /couples/{coupleId}/journalEntries/{entryId} ----------
+      match /journalEntries/{entryId} {
+        allow get: if isValidCoupleId(coupleId) && isValidId(entryId) && isCoupleMember(coupleId);
+        allow list: if isValidCoupleId(coupleId) && isCoupleMember(coupleId);
+        allow create: if isVerified() && isValidCoupleId(coupleId) && isValidId(entryId) &&
+          isValidJournalEntry(incoming()) &&
+          incoming().authorId == request.auth.uid &&
+          incoming().partnerAck == '' &&
+          incoming().partnerAckBy == '' &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isCoupleMember(coupleId);
+        allow update: if isVerified() && isValidCoupleId(coupleId) && isValidId(entryId) &&
+          isValidJournalEntry(incoming()) &&
+          incoming().authorId == existing().authorId &&
+          incoming().dateKey == existing().dateKey &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          isCoupleMember(coupleId) &&
+          (
+            // Action: Author edits own entry
+            (
+              request.auth.uid == existing().authorId &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'authorName', 'mood', 'energy', 'patienceLevel', 'needToday', 'note', 'gratitude', 'updatedAt'
+              ])
+            ) ||
+            // Action: Partner sends empathy reaction
+            (
+              request.auth.uid != existing().authorId &&
+              incoming().partnerAckBy == request.auth.uid &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['partnerAck', 'partnerAckBy', 'updatedAt'])
+            )
+          );
+        allow delete: if isVerified() && isValidCoupleId(coupleId) && isValidId(entryId) &&
+          existing().authorId == request.auth.uid && isCoupleMember(coupleId);
+      }
+
+      // ---------- /couples/{coupleId}/loveNotes/{noteId} ----------
+      match /loveNotes/{noteId} {
+        allow get: if isValidCoupleId(coupleId) && isValidId(noteId) && isCoupleMember(coupleId);
+        allow list: if isValidCoupleId(coupleId) && isCoupleMember(coupleId);
+        allow create: if isVerified() && isValidCoupleId(coupleId) && isValidId(noteId) &&
+          isValidCalmNote(incoming()) &&
+          incoming().senderId == request.auth.uid &&
+          incoming().isRead == false &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isCoupleMember(coupleId);
+        allow update: if isVerified() && isValidCoupleId(coupleId) && isValidId(noteId) &&
+          isValidCalmNote(incoming()) &&
+          incoming().senderId == existing().senderId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          isCoupleMember(coupleId) &&
+          (
+            // Action: Partner marks calm note as read
+            request.auth.uid != existing().senderId &&
+            incoming().isRead == true &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['isRead', 'updatedAt'])
+          );
+        allow delete: if isVerified() && isValidCoupleId(coupleId) && isValidId(noteId) &&
+          existing().senderId == request.auth.uid && isCoupleMember(coupleId);
+      }
+
+      // ---------- /couples/{coupleId}/pauses/{pauseId} ----------
+      match /pauses/{pauseId} {
+        allow get: if isValidCoupleId(coupleId) && isValidId(pauseId) && isCoupleMember(coupleId);
+        allow list: if isValidCoupleId(coupleId) && isCoupleMember(coupleId);
+        allow create: if isVerified() && isValidCoupleId(coupleId) && isValidId(pauseId) &&
+          isValidPauseSession(incoming()) &&
+          incoming().requestedBy == request.auth.uid &&
+          incoming().status == 'activa' &&
+          incoming().resolutionNote == '' &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isCoupleMember(coupleId);
+        allow update: if isVerified() && isValidCoupleId(coupleId) && isValidId(pauseId) &&
+          isValidPauseSession(incoming()) &&
+          existing().status == 'activa' &&
+          incoming().requestedBy == existing().requestedBy &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          isCoupleMember(coupleId) &&
+          (
+            // Action: Close active pause (resolve or cancel)
+            incoming().status in ['resuelta', 'cancelada'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'resolutionNote', 'updatedAt'])
+          );
+        allow delete: if false;
+      }
+
+      // ---------- /couples/{coupleId}/agreements/{agreementId} ----------
+      match /agreements/{agreementId} {
+        allow get: if isValidCoupleId(coupleId) && isValidId(agreementId) && isCoupleMember(coupleId);
+        allow list: if isValidCoupleId(coupleId) && isCoupleMember(coupleId);
+        allow create: if isVerified() && isValidCoupleId(coupleId) && isValidId(agreementId) &&
+          isValidPeaceAgreement(incoming()) &&
+          incoming().createdBy == request.auth.uid &&
+          incoming().acceptedByIds.size() == 1 &&
+          incoming().acceptedByIds[0] == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isCoupleMember(coupleId);
+        allow update: if isVerified() && isValidCoupleId(coupleId) && isValidId(agreementId) &&
+          isValidPeaceAgreement(incoming()) &&
+          incoming().createdBy == existing().createdBy &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          isCoupleMember(coupleId) &&
+          (
+            // Action: Partner confirms agreement
+            (
+              existing().acceptedByIds.size() == 1 &&
+              !(request.auth.uid in existing().acceptedByIds) &&
+              incoming().acceptedByIds.size() == 2 &&
+              incoming().acceptedByIds[0] == existing().acceptedByIds[0] &&
+              incoming().acceptedByIds[1] == request.auth.uid &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['acceptedByIds', 'updatedAt'])
+            ) ||
+            // Action: Creator edits agreement details
+            (
+              request.auth.uid == existing().createdBy &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['title', 'detail', 'category', 'updatedAt'])
+            )
+          );
+        allow delete: if isVerified() && isValidCoupleId(coupleId) && isValidId(agreementId) &&
+          isCoupleMember(coupleId);
+      }
+    }
+  }
+}
